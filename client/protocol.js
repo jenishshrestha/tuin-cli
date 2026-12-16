@@ -5,7 +5,9 @@
 //   hello  { t, v, project: { name, tools: [{ name, description, inputSchema }] }, token?, end? }
 //     end: true asks Tuin to end this page's pairing; Tuin answers unpaired and closes.
 //   pair   { t, code }
-//   chat   { t, id, text }
+//   chat   { t, id, text, ephemeral? }
+//     ephemeral: true runs this turn on its own: no session file is saved, it does not continue
+//     the conversation, and the conversation does not remember it.
 //   cancel { t, id }
 //   new-conversation { t }
 //   tool-result { t, id, ok, data? , error? }

@@ -979,6 +979,50 @@ test('new-conversation during a turn is not undone when that turn ends', async (
   assert.ok(!second.text.startsWith('resumed:'), second.text);
 });
 
+test('an ephemeral chat saves no session, does not resume, and leaves the conversation as it was', async (t) => {
+  const logFile = path.join(makeHome(), 'agent.log');
+  const bridge = await bridgeFor(t, { env: { FAKE_CLAUDE_LOG: logFile } });
+  const page = await pairApp(bridge);
+  page.send({ t: 'chat', id: 'c1', text: 'one' });
+  await page.next('done');
+  page.send({ t: 'chat', id: 'c2', text: 'two' });
+  const kept = (await page.next('done')).text.split(' ')[0]; // "resumed:<session id>"
+  assert.ok(kept.startsWith('resumed:'), kept);
+  page.send({ t: 'chat', id: 'c3', text: 'alone', ephemeral: true });
+  const alone = await page.next('done');
+  assert.equal(alone.ok, true);
+  assert.equal(alone.text, 'echo: alone');
+  page.send({ t: 'chat', id: 'c4', text: 'four' });
+  assert.equal((await page.next('done')).text.split(' ')[0], kept);
+  const runs = fs.readFileSync(logFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(runs.map((r) => r.argv.includes('--no-session-persistence')), [false, false, true, false]);
+});
+
+test('a send after an ephemeral one resumes nothing', async (t) => {
+  const bridge = await bridgeFor(t);
+  const page = await pairApp(bridge);
+  page.send({ t: 'chat', id: 'c1', text: 'alone', ephemeral: true });
+  await page.next('done');
+  page.send({ t: 'chat', id: 'c2', text: 'two' });
+  assert.equal((await page.next('done')).text, 'echo: two');
+});
+
+test('only ephemeral: true makes a send ephemeral', async (t) => {
+  const logFile = path.join(makeHome(), 'agent.log');
+  const bridge = await bridgeFor(t, { env: { FAKE_CLAUDE_LOG: logFile } });
+  const page = await pairApp(bridge);
+  const texts = [];
+  for (const [i, ephemeral] of [false, 'true', 1, null].entries()) {
+    page.send({ t: 'chat', id: `c${i}`, text: 'kept', ephemeral });
+    texts.push((await page.next('done')).text);
+  }
+  // Kept sends continue one conversation: the first has nothing to resume.
+  assert.ok(texts.slice(1).every((x) => x.startsWith('resumed:')), texts.join(' | '));
+  const runs = fs.readFileSync(logFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(runs.length, 4);
+  assert.equal(runs.filter((r) => r.argv.includes('--no-session-persistence')).length, 0);
+});
+
 test('a project that is unpaired and pairs again starts a new conversation', async (t) => {
   const bridge = await bridgeFor(t);
   const page = await pairApp(bridge);

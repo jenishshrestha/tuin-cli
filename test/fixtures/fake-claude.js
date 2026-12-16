@@ -9,7 +9,9 @@ const VALUE_FLAGS = new Set([
   '--output-format', '--mcp-config', '--permission-prompts', '--permission-mode', '--allowedTools', '--tools',
   '--system-prompt', '--resume',
 ]);
-const BOOL_FLAGS = new Set(['-p', '--verbose', '--include-partial-messages', '--strict-mcp-config', '--restricted']);
+const BOOL_FLAGS = new Set([
+  '-p', '--verbose', '--include-partial-messages', '--strict-mcp-config', '--restricted', '--no-session-persistence',
+]);
 const argv = process.argv.slice(2);
 const opts = {};
 const positional = [];
