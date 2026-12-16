@@ -137,7 +137,7 @@ export function oldClient(port, origin, storage = new Map()) {
 }
 
 // Opens a page, sends the hello at once and resolves when the socket is open.
-export async function connectPage(port, { origin, name, tools = [], token }) {
+export async function connectPage(port, { origin, name, tools = [], token, instructions }) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}${WS_PATH}`, { origin });
   const frames = [];
   const consumed = new Set();
@@ -184,6 +184,7 @@ export async function connectPage(port, { origin, name, tools = [], token }) {
   }
 
   const hello = { t: 'hello', v: PROTOCOL_VERSION, project: { name, tools } };
+  if (instructions !== undefined) hello.project.instructions = instructions;
   if (token !== undefined) hello.token = token;
   send(hello);
 

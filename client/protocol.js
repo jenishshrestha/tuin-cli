@@ -2,7 +2,9 @@
 // No Node imports: this file is served to browsers unchanged.
 //
 // Page -> bridge frames (JSON, field `t`):
-//   hello  { t, v, project: { name, tools: [{ name, description, inputSchema }] }, token?, end? }
+//   hello  { t, v, project: { name, tools: [{ name, description, inputSchema }], instructions? }, token?, end? }
+//     instructions: the page's fixed instructions, at most INSTRUCTIONS_MAX characters. Tuin adds
+//     them to the system prompt after its own rules. An older Tuin ignores them: see ready.
 //     end: true asks Tuin to end this page's pairing; Tuin answers unpaired and closes.
 //   pair   { t, code }
 //   chat   { t, id, text, ephemeral? }
@@ -14,10 +16,12 @@
 // Bridge -> page frames:
 //   pair-required { t, projectId }
 //   paired  { t, projectId, token }
-//   ready   { t, projectId, agent }
+//   ready   { t, projectId, agent, instructions? }
+//     instructions: true when Tuin took the page's instructions.
 //   delta   { t, id, text }                 (text = the new chunk only; the client adds chunks up)
 //   step    { t, id, stepId, tool, phase: 'start' | 'end', ok? }
-//   done    { t, id, ok, text?, error?: { code, message, hint? } }
+//   done    { t, id, ok, text?, error?: { code, message, hint? }, usage?: { input, cacheRead, cacheWrite, output } }
+//     usage: Claude Code's token counts for the turn, when it reported them.
 //   tool-call { t, id, tool, args }
 //   error   { t, error: { code, message, hint? } }
 //   unpaired { t, projectId }
@@ -73,3 +77,4 @@ export const Status = Object.freeze({
 
 export const TOOL_NAME_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
 export const PROJECT_NAME_MAX = 80;
+export const INSTRUCTIONS_MAX = 16000; // characters (String length)

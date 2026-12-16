@@ -79,6 +79,20 @@ test('result line gives session and result events', () => {
   assert.deepEqual(parseClaudeLine(line), [{ type: 'session', id: 's1' }, { type: 'result', ok: true, text: 'hi there' }]);
 });
 
+test("a result line's token counts become usage", () => {
+  const result = (usage) => parseClaudeLine(JSON.stringify({ type: 'result', is_error: false, result: 'x', usage })).find((e) => e.type === 'result');
+  assert.deepEqual(
+    result({ input_tokens: 3, cache_creation_input_tokens: 5, cache_read_input_tokens: 7, output_tokens: 11 }).usage,
+    { input: 3, cacheRead: 7, cacheWrite: 5, output: 11 },
+  );
+  assert.deepEqual(result({ input_tokens: 3, output_tokens: 'many' }).usage, { input: 3, cacheRead: 0, cacheWrite: 0, output: 0 });
+  assert.equal('usage' in result(undefined), false);
+  assert.equal('usage' in result(null), false);
+  const lines = readFileSync(SAMPLE, 'utf8').split('\n').filter(Boolean);
+  const sample = lines.flatMap((l) => parseClaudeLine(l)).find((e) => e.type === 'result');
+  assert.deepEqual(sample.usage, { input: 2, cacheRead: 649, cacheWrite: 3808, output: 89 });
+});
+
 test('init line gives session; rate_limit_event gives rate-limit', () => {
   assert.deepEqual(parseClaudeLine(JSON.stringify({ type: 'system', subtype: 'init', session_id: 'sid' })), [{ type: 'session', id: 'sid' }]);
   assert.deepEqual(parseClaudeLine(JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected' } })),
@@ -153,7 +167,9 @@ test('runClaudeTurn: fake agent streams session, text, result', async () => {
   const types = events.map((e) => e.type);
   assert.equal(types[0], 'session');
   assert.ok(types.includes('text-delta'));
-  assert.deepEqual(events.at(-1), { type: 'result', ok: true, text: 'echo: hello' });
+  assert.deepEqual(events.at(-1), {
+    type: 'result', ok: true, text: 'echo: hello', usage: { input: 3, cacheRead: 7, cacheWrite: 5, output: 11 },
+  });
 });
 
 test('runClaudeTurn: cancel stops a slow agent', async () => {
