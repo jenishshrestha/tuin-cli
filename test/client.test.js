@@ -1,9 +1,9 @@
 import * as nodeTest from 'node:test';
 import assert from 'node:assert/strict';
 import { WebSocketServer } from 'ws';
-import { createBridgeClient } from '../client/index.js';
+import { createTuinClient } from '../client/index.js';
 import { statusView } from '../client/pairing-dialog.js';
-import { Status } from '../client/protocol.js';
+import { Status, INSTRUCTIONS_MAX } from '../client/protocol.js';
 import { memoryStorage, socketFor } from './helpers.js';
 
 const { test } = nodeTest;
@@ -52,7 +52,7 @@ function makeStorage(initial = {}) {
 function setup(initial = {}, opts = {}) {
   FakeSocket.instances = [];
   const storage = makeStorage(initial);
-  const client = createBridgeClient({
+  const client = createTuinClient({
     name: 'App',
     WebSocketImpl: FakeSocket,
     storage,
@@ -143,7 +143,7 @@ test('endPairing when the socket cannot be created keeps the token and can be re
   FakeSocket.instances = [];
   const storage = makeStorage({ 'tuin:token:App': 't1' });
   let fail = true;
-  const client = createBridgeClient({
+  const client = createTuinClient({
     name: 'App',
     storage,
     WebSocketImpl: function Sock() {
@@ -305,7 +305,7 @@ const tool = {
 };
 
 function mk(port, extra = {}) {
-  return createBridgeClient({
+  return createTuinClient({
     name: 'Notes',
     tools: [tool],
     port,
@@ -416,6 +416,67 @@ test('send puts ephemeral on the chat message only when asked', async () => {
   await c.send('off', { ephemeral: false });
   assert.deepEqual(chats.map((f) => 'ephemeral' in f), [false, true, false]);
   assert.equal(chats[1].ephemeral, true);
+  c.close();
+  await b.close();
+});
+
+test("the hello carries the page's instructions only when given", async () => {
+  const hellos = async (extra) => {
+    const b = await stubBridge((f, ws) => {
+      if (f.t === 'hello') b.send(ws, { t: 'pair-required', projectId: 'p' });
+    });
+    const c = mk(b.port, extra);
+    await c.connect();
+    const { project } = b.frames.find((f) => f.t === 'hello');
+    c.close();
+    await b.close();
+    return project;
+  };
+  assert.equal((await hellos({ instructions: 'Be brief.' })).instructions, 'Be brief.');
+  assert.equal('instructions' in (await hellos({})), false);
+  assert.equal('instructions' in (await hellos({ instructions: '' })), false);
+});
+
+test('instructionsAccepted follows the ready message', async () => {
+  let reply = { t: 'ready', projectId: 'p', agent: 'claude', instructions: true };
+  const b = await stubBridge((f, ws) => {
+    if (f.t === 'hello') b.send(ws, reply);
+    if (f.t === 'chat') ws.terminate();
+  });
+  const c = mk(b.port, { instructions: 'Be brief.' });
+  assert.equal(c.instructionsAccepted, false);
+  assert.equal(await c.connect(), 'ready');
+  assert.equal(c.instructionsAccepted, true);
+  c.send('drop the connection');
+  await waitFor(() => c.status !== 'ready');
+  assert.equal(c.instructionsAccepted, false);
+  c.close();
+
+  reply = { t: 'ready', projectId: 'p', agent: 'claude' };
+  const old = mk(b.port, { instructions: 'Be brief.' });
+  assert.equal(await old.connect(), 'ready');
+  assert.equal(old.instructionsAccepted, false);
+  old.close();
+  await b.close();
+});
+
+test('instructions that are too long or not text throw when the client is created', () => {
+  for (const instructions of ['x'.repeat(INSTRUCTIONS_MAX + 1), 42, 'a\0b']) {
+    assert.throws(() => mk(1, { instructions }), (e) => e instanceof RangeError && e.message.includes('16000'));
+  }
+  mk(1, { instructions: 'x'.repeat(INSTRUCTIONS_MAX) }).close();
+});
+
+test("send's result carries usage when done has it", async () => {
+  const usage = { input: 1, cacheRead: 2, cacheWrite: 3, output: 4 };
+  const b = await stubBridge((f, ws) => {
+    if (f.t === 'hello') b.send(ws, { t: 'ready', projectId: 'p', agent: 'claude' });
+    if (f.t === 'chat') b.send(ws, { t: 'done', id: f.id, ok: true, text: 'x', ...(f.text === 'counted' ? { usage } : {}) });
+  });
+  const c = mk(b.port);
+  await c.connect();
+  assert.deepEqual((await c.send('counted')).usage, usage);
+  assert.equal('usage' in (await c.send('plain')), false);
   c.close();
   await b.close();
 });

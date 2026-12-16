@@ -43,6 +43,14 @@ export function writeMcpConfig(file, url) {
 
 const bareTool = (name) => (String(name).startsWith(TOOL_PREFIX) ? String(name).slice(TOOL_PREFIX.length) : String(name));
 
+const count = (n) => (typeof n === 'number' ? n : 0);
+const tokenCounts = (u) => ({
+  input: count(u.input_tokens),
+  cacheRead: count(u.cache_read_input_tokens),
+  cacheWrite: count(u.cache_creation_input_tokens),
+  output: count(u.output_tokens),
+});
+
 export function parseClaudeLine(line) {
   let evt;
   try { evt = JSON.parse(line); } catch { return []; }
@@ -64,7 +72,9 @@ export function parseClaudeLine(line) {
   } else if (evt.type === 'rate_limit_event') {
     events.push({ type: 'rate-limit', status: evt.rate_limit_info?.status });
   } else if (evt.type === 'result') {
-    events.push({ type: 'result', ok: !evt.is_error, text: typeof evt.result === 'string' ? evt.result : '' });
+    const result = { type: 'result', ok: !evt.is_error, text: typeof evt.result === 'string' ? evt.result : '' };
+    if (evt.usage && typeof evt.usage === 'object') result.usage = tokenCounts(evt.usage);
+    events.push(result);
   }
   return events;
 }

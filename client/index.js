@@ -8,6 +8,7 @@ import {
   FromBridge,
   ErrorCode,
   Status,
+  INSTRUCTIONS_MAX,
 } from './protocol.js';
 
 const SETTLED = new Set([
@@ -28,15 +29,19 @@ function codedError(code, message) {
   return e;
 }
 
-export function createBridgeClient({
+export function createTuinClient({
   name,
   tools = [],
+  instructions,
   port = DEFAULT_PORT,
   WebSocketImpl = globalThis.WebSocket,
   storage = globalThis.localStorage,
   reconnect = true,
   endTimeoutMs = END_TIMEOUT_MS,
 } = {}) {
+  if (instructions !== undefined && (typeof instructions !== 'string' || instructions.length > INSTRUCTIONS_MAX || instructions.includes('\0'))) {
+    throw new RangeError(`instructions must be text of at most ${INSTRUCTIONS_MAX} characters, with no NUL character.`);
+  }
   const tokenKey = 'tuin:token:' + name;
   const endKey = 'tuin:end:' + name;
   const listeners = new Set();
@@ -50,6 +55,7 @@ export function createBridgeClient({
   let endPromise = null;
   let connToken = null; // the token the current connection put in its hello
   let connEnd = false; // the current connection's hello asked to end the pairing
+  let instructionsTaken = false; // the current connection's ready said Tuin took the instructions
   let timer = null;
   let delay = RECONNECT_FIRST_MS;
   let status = Status.CONNECTING;
@@ -173,6 +179,7 @@ export function createBridgeClient({
           return;
         }
         if (frame.t === FromBridge.READY) {
+          instructionsTaken = frame.instructions === true;
           setStatus(Status.READY);
           if (pairWaiter) {
             const p = pairWaiter;
@@ -223,6 +230,7 @@ export function createBridgeClient({
           const out = { id: frame.id, ok: !!frame.ok };
           if (frame.text !== undefined) out.text = frame.text;
           if (frame.error !== undefined) out.error = frame.error;
+          if (frame.usage !== undefined) out.usage = frame.usage;
           t.resolve(out);
         }
         break;
@@ -250,6 +258,7 @@ export function createBridgeClient({
     gotFrame = false;
     connToken = null;
     connEnd = false;
+    instructionsTaken = false;
     setStatus(Status.CONNECTING);
     let sock;
     try {
@@ -270,6 +279,7 @@ export function createBridgeClient({
           inputSchema,
         })),
       };
+      if (typeof instructions === 'string' && instructions !== '') project.instructions = instructions;
       const hello = { t: FromPage.HELLO, v: PROTOCOL_VERSION, project };
       const token = readItem(tokenKey);
       if (token !== null) hello.token = token;
@@ -311,6 +321,9 @@ export function createBridgeClient({
   const client = {
     get status() {
       return status;
+    },
+    get instructionsAccepted() {
+      return status === Status.READY && instructionsTaken;
     },
     onStatus(fn) {
       listeners.add(fn);
@@ -472,3 +485,6 @@ export function createBridgeClient({
   };
   return client;
 }
+
+// The name before 0.5.0, kept for existing pages.
+export const createBridgeClient = createTuinClient;

@@ -42,6 +42,7 @@ const delta = (text) => out({
 });
 const result = (text, isError = false) => out({
   type: 'result', subtype: isError ? 'error' : 'success', is_error: isError, result: text, session_id: sid,
+  usage: { input_tokens: 3, cache_creation_input_tokens: 5, cache_read_input_tokens: 7, output_tokens: 11 },
 });
 const twoDeltas = (text) => {
   const mid = Math.ceil(text.length / 2);

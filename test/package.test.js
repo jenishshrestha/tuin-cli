@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 test('the browser package can be imported from tuin-cli', async () => {
   const client = await import('tuin-cli/client');
   assert.equal(typeof client.createBridgeClient, 'function');
+  assert.equal(typeof client.createTuinClient, 'function');
+  assert.equal(client.createBridgeClient, client.createTuinClient);
   assert.equal(typeof (await import('tuin-cli/client/pairing-dialog')).mountPairingDialog, 'function');
   assert.equal(typeof (await import('tuin-cli/client/protocol')).PROTOCOL_VERSION, 'number');
   // Paths with the file name keep working.

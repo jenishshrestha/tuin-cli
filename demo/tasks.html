@@ -23,12 +23,12 @@
   <ul id="data"></ul>
 
   <script type="module">
-    import { createBridgeClient } from '/client/index.js';
+    import { createTuinClient } from '/client/index.js';
     import { mountDemo } from '/demo/demo.js';
 
     const tasks = ['Write the report', 'Review the pull request'];
 
-    const client = createBridgeClient({
+    const client = createTuinClient({
       name: 'Tasks demo',
       tools: [
         {
