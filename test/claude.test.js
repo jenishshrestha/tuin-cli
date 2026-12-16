@@ -36,6 +36,13 @@ test('resume id is passed; the system prompt replaces the default one', () => {
   assert.ok(!a.includes('--append-system-prompt'));
 });
 
+test('ephemeral asks Claude Code to save no session, and never resumes', () => {
+  const a = buildClaudeArgs({ mcpConfigPath: '/m.json', resumeSessionId: 'abc', ephemeral: true });
+  assert.ok(a.includes('--no-session-persistence'));
+  assert.ok(!a.includes('--resume'));
+  assert.ok(!buildClaudeArgs({ mcpConfigPath: '/m.json' }).includes('--no-session-persistence'));
+});
+
 test('writeMcpConfig writes the server url, mode 0600', () => {
   const dir = mkdtempSync(join(tmpdir(), 'lb-mcp-'));
   const file = join(dir, 'sub', 'm.json');

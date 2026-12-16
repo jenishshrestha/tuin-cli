@@ -14,7 +14,7 @@ const LIMIT_RE = /usage limit|limit reached|rate limit/i;
 // No built-in tools at all: the agent can only call the page's own tools through MCP.
 // The prompt is never in argv (a text starting with "--" would be parsed as an option):
 // runClaudeTurn writes it to the agent's stdin.
-export function buildClaudeArgs({ mcpConfigPath, resumeSessionId, systemPrompt }) {
+export function buildClaudeArgs({ mcpConfigPath, resumeSessionId, systemPrompt, ephemeral }) {
   const args = [
     '-p',
     '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
@@ -28,7 +28,9 @@ export function buildClaudeArgs({ mcpConfigPath, resumeSessionId, systemPrompt }
   ];
   // Replaces Claude Code's default system prompt with Tuin's own.
   if (systemPrompt) args.push('--system-prompt', systemPrompt);
-  if (resumeSessionId) args.push('--resume', resumeSessionId);
+  // Ephemeral: Claude Code saves no session file, so the turn can neither resume nor be resumed.
+  if (ephemeral) args.push('--no-session-persistence');
+  else if (resumeSessionId) args.push('--resume', resumeSessionId);
   return args;
 }
 

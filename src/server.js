@@ -242,7 +242,7 @@ export async function startBridge({
     if (state.running === turn) state.running = null;
   }
 
-  function startTurn(tab, id, text) {
+  function startTurn(tab, id, text, ephemeral) {
     const state = stateFor(tab.projectId);
     const cwd = path.join(p.scratchDir, tab.projectId);
     fs.mkdirSync(cwd, { recursive: true, mode: 0o700 });
@@ -254,6 +254,7 @@ export async function startBridge({
       mcpConfigPath,
       resumeSessionId: state.sessionId,
       systemPrompt: systemPromptFor(tab.name, tab.origin),
+      ephemeral,
     });
 
     const turn = { id, tab, secret, handle: null, text: '', finished: false };
@@ -266,7 +267,7 @@ export async function startBridge({
       if (turn.finished) return;
       switch (ev.type) {
         case 'session':
-          if (!turn.sessionReset) state.sessionId = ev.id;
+          if (!ephemeral && !turn.sessionReset) state.sessionId = ev.id;
           break;
         case 'text-delta':
           turn.text += ev.text;
@@ -515,7 +516,7 @@ export async function startBridge({
       return;
     }
     registry.touch(tab.projectId, record);
-    startTurn(tab, frame.id, frame.text);
+    startTurn(tab, frame.id, frame.text, frame.ephemeral === true);
   }
 
   function onCancel(tab, frame) {

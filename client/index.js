@@ -422,7 +422,7 @@ export function createBridgeClient({
         }
       });
     },
-    send(text, { onDelta, onStep } = {}) {
+    send(text, { onDelta, onStep, ephemeral } = {}) {
       if (status !== Status.READY || !ws) {
         const p = Promise.reject(codedError(ErrorCode.NOT_PAIRED, 'Not paired with tuin.'));
         p.id = undefined;
@@ -431,7 +431,9 @@ export function createBridgeClient({
       const id = crypto.randomUUID();
       const p = new Promise((resolve) => {
         turns.set(id, { resolve, onDelta, onStep, text: '' });
-        if (!rawSend({ t: FromPage.CHAT, id, text })) {
+        const frame = { t: FromPage.CHAT, id, text };
+        if (ephemeral) frame.ephemeral = true;
+        if (!rawSend(frame)) {
           turns.delete(id);
           resolve({
             id,

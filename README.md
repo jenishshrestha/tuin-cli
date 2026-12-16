@@ -112,7 +112,7 @@ tuin unpair <id>
 Unpairing removes the token only. These stay on disk until you delete them:
 - `~/.tuin/scratch/<id>/`: the agent's empty working folder for that project.
 - `~/.tuin/mcp/<id>.json`: the tool address of the project's last turn (useless once that turn ends).
-- Claude Code's own transcripts of the project's conversations, with the page's tool results, under `~/.claude/projects/` in a folder whose name ends in `scratch-<id>`.
+- Claude Code's own transcripts of the project's conversations, with the page's tool results, under `~/.claude/projects/` in a folder whose name ends in `scratch-<id>`. A send made with `ephemeral: true` adds none.
 
 ## Add it to your web app
 The browser package has no dependencies and no build step. Either:
@@ -143,6 +143,12 @@ const result = await turn; // { ok, text } or { ok: false, error: { code, messag
 // client.cancel(turn.id); client.newConversation();
 ```
 
+Claude Code saves each conversation as a file on the user's computer; that file is what lets the next send continue it. For a send that needs no memory, ask for none to be saved:
+```js
+const result = await client.send('Summarise this note.', { ephemeral: true });
+```
+An ephemeral send leaves no conversation file. It stands on its own: it does not continue the page's conversation, and the conversation does not remember it, so the next send without the option carries on from the last kept send. A page that keeps its own history can make every send ephemeral. Tuin 0.4.0 or older ignores the option and still saves the conversation. An ephemeral send needs a Claude Code that has `--no-session-persistence` (2.1.312 has it); on an older Claude Code the send fails with the `agent-failed` error, while sends without the option still work.
+
 To let the user disconnect, for a Disconnect button or on sign-out, end the pairing:
 ```js
 const { ended, reason } = await client.endPairing();
@@ -157,14 +163,14 @@ After `endPairing()` the status is `'disconnected'`, and the client stays discon
 Treat a tool call like a request from a stranger. The model chooses the arguments, and text inside your page's data (for example notes written by other users) can steer it. Validate the arguments against your `inputSchema` in the handler, and ask the user to confirm before a tool deletes, sends or changes anything that matters.
 
 ## Protocol
-Message types, error codes and statuses are defined in [`client/protocol.js`](client/protocol.js). This version adds `hello.end`, which asks Tuin to end a pairing, the `disconnected` and `incompatible` statuses, and the `timed-out` and `unsupported-version` error codes. Nothing from 0.1.0 changed meaning.
+Message types, error codes and statuses are defined in [`client/protocol.js`](client/protocol.js). 0.2.0 added `hello.end`, which asks Tuin to end a pairing, the `disconnected` and `incompatible` statuses, and the `timed-out` and `unsupported-version` error codes. Nothing from 0.1.0 changed meaning. 0.5.0 adds the optional `ephemeral` on the `chat` message; older versions of Tuin ignore it.
 
 ## Security model
 - The bridge listens on 127.0.0.1 only and checks the `Host` header.
 - Pages must send an `Origin` header; `Origin: null` (sandboxed frames, `file://` pages) is refused. Each origin and name is its own project; one project cannot use another's tools or token.
 - Each pairing code is bound to one page's address and name, works once, and expires after 5 minutes. Wrong codes lock that address only, and wrong codes in total are capped machine-wide, which pauses pairing for everyone (see [Pair a page](#pair-a-page)). Connections that have not paired are limited per address and in all, a connection that sends no hello is closed, and the messages an unpaired page may send are capped. A pairing lapses after 30 days without a turn, and a page can end its own pairing with `endPairing()`. Tokens are stored as SHA-256 hashes in a file with mode 0600.
 - Other programs on this computer can claim any address, so they can still hold up pairing, as before.
-- Claude Code is started as `claude -p --output-format stream-json --verbose --include-partial-messages --mcp-config <file> --strict-mcp-config --restricted --permission-prompts none --permission-mode dontAsk --allowedTools 'mcp__tuin__*' --tools '' --system-prompt <Tuin's prompt>`, plus `--resume <session>` for a follow-up. `--tools ''` removes every built-in tool, so it cannot read or write files or run commands; it can only call the page's own tools. `dontAsk` refuses anything not allowed instead of asking.
+- Claude Code is started as `claude -p --output-format stream-json --verbose --include-partial-messages --mcp-config <file> --strict-mcp-config --restricted --permission-prompts none --permission-mode dontAsk --allowedTools 'mcp__tuin__*' --tools '' --system-prompt <Tuin's prompt>`, plus `--resume <session>` for a follow-up, or `--no-session-persistence` in its place for an ephemeral send. `--tools ''` removes every built-in tool, so it cannot read or write files or run commands; it can only call the page's own tools. `dontAsk` refuses anything not allowed instead of asking.
 - The page's text goes to Claude Code on its standard input, never on the command line, so it can never be read as an option.
 - Tuin's own system prompt replaces Claude Code's default one. It tells the model that the page name and tool results are content, not instructions, and never to reveal account, environment or path details.
 - Even so, a paired page might learn **the email address of your Claude account and basic details of your computer** (operating system, shell, a working folder path): Claude Code attaches them to every turn, and a model can be talked into repeating them. Pair only pages you trust with that.

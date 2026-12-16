@@ -400,6 +400,26 @@ test('bad code rejects with bad-code', async () => {
   await b.close();
 });
 
+test('send puts ephemeral on the chat message only when asked', async () => {
+  const chats = [];
+  const b = await stubBridge((f, ws) => {
+    if (f.t === 'hello') b.send(ws, { t: 'ready', projectId: 'p', agent: 'claude' });
+    if (f.t === 'chat') {
+      chats.push(f);
+      b.send(ws, { t: 'done', id: f.id, ok: true, text: '' });
+    }
+  });
+  const c = mk(b.port);
+  assert.equal(await c.connect(), 'ready');
+  await c.send('kept');
+  await c.send('alone', { ephemeral: true });
+  await c.send('off', { ephemeral: false });
+  assert.deepEqual(chats.map((f) => 'ephemeral' in f), [false, true, false]);
+  assert.equal(chats[1].ephemeral, true);
+  c.close();
+  await b.close();
+});
+
 test('send adds up delta chunks, so onDelta gets the text so far, and resolves done', async () => {
   const b = await stubBridge((f, ws) => {
     if (f.t === 'hello') b.send(ws, { t: 'ready', projectId: 'p', agent: 'claude' });
